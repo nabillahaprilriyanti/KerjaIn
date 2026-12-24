@@ -41,7 +41,7 @@ class CsvExporter {
   static String buildCsvContent(List<DailyLog> logs) {
     final buffer = StringBuffer();
     buffer.writeln(
-      'Hari & Tanggal,Waktu Simpan,Operator / Nama,ID Karyawan,Jalur,Shift,No,List Item,Status (OK/N-OK),Keterangan Item,Catatan,Mengetahui (Foreman)',
+      'Hari & Tanggal,Waktu Simpan,Operator / Nama,ID Karyawan,Jalur,Shift,No,List Item,Status (OK/N-OK),Keterangan Item,Catatan',
     );
 
     for (final log in logs) {
@@ -54,11 +54,10 @@ class CsvExporter {
       final jalurStr = _escapeCsv(log.jalur);
       final shiftStr = _escapeCsv(log.shift);
       final notesStr = _escapeCsv(log.notes);
-      final foremanStr = _escapeCsv(log.foremanName);
 
       if (log.items.isEmpty) {
         buffer.writeln(
-          '$dateStr,$timeStr,$nameStr,$idStr,$jalurStr,$shiftStr,-,-,-,-,$notesStr,$foremanStr',
+          '$dateStr,$timeStr,$nameStr,$idStr,$jalurStr,$shiftStr,-,-,-,-,$notesStr',
         );
       } else {
         for (final item in log.items) {
@@ -66,7 +65,7 @@ class CsvExporter {
           final statusStr = _escapeCsv(item.statusLabel);
           final itemKetStr = _escapeCsv(item.keterangan);
           buffer.writeln(
-            '$dateStr,$timeStr,$nameStr,$idStr,$jalurStr,$shiftStr,${item.number},$itemNameStr,$statusStr,$itemKetStr,$notesStr,$foremanStr',
+            '$dateStr,$timeStr,$nameStr,$idStr,$jalurStr,$shiftStr,${item.number},$itemNameStr,$statusStr,$itemKetStr,$notesStr',
           );
         }
       }

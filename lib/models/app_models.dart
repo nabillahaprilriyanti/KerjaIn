@@ -48,6 +48,40 @@ class OperatorProfile {
   }
 }
 
+class AdminProfile {
+  final String name;
+  final String employeeId;
+  final String password;
+  final String role; // Ass. Manager, Foreman, SPV
+  final String approvalPin;
+
+  const AdminProfile({
+    required this.name,
+    required this.employeeId,
+    required this.password,
+    required this.role,
+    this.approvalPin = '1234',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'employeeId': employeeId,
+        'password': password,
+        'role': role,
+        'approvalPin': approvalPin,
+      };
+
+  factory AdminProfile.fromJson(Map<String, dynamic> json) {
+    return AdminProfile(
+      name: (json['name'] as String? ?? '').trim(),
+      employeeId: (json['employeeId'] as String? ?? '').trim(),
+      password: (json['password'] as String? ?? '').trim(),
+      role: (json['role'] as String? ?? 'Foreman').trim(),
+      approvalPin: (json['approvalPin'] as String? ?? '1234').trim(),
+    );
+  }
+}
+
 enum CheckStatus { ok, notOk }
 
 class ChecklistItemResult {
@@ -83,6 +117,40 @@ class ChecklistItemResult {
   }
 }
 
+class ApprovalInfo {
+  final String approverName;
+  final String approverNip;
+  final String approverRole;
+  final DateTime approvedAt;
+  final String reportCode; // CHK-YYYYMMDD-XXX
+
+  const ApprovalInfo({
+    required this.approverName,
+    required this.approverNip,
+    required this.approverRole,
+    required this.approvedAt,
+    required this.reportCode,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'approverName': approverName,
+        'approverNip': approverNip,
+        'approverRole': approverRole,
+        'approvedAt': approvedAt.toIso8601String(),
+        'reportCode': reportCode,
+      };
+
+  factory ApprovalInfo.fromJson(Map<String, dynamic> json) {
+    return ApprovalInfo(
+      approverName: json['approverName'] as String? ?? '',
+      approverNip: json['approverNip'] as String? ?? '',
+      approverRole: json['approverRole'] as String? ?? '',
+      approvedAt: DateTime.parse(json['approvedAt'] as String),
+      reportCode: json['reportCode'] as String? ?? '',
+    );
+  }
+}
+
 class DailyLog {
   final String id;
   final String dateKey; // yyyy-MM-dd
@@ -94,6 +162,7 @@ class DailyLog {
   final List<ChecklistItemResult> items;
   final String notes;
   final String foremanName;
+  final ApprovalInfo? approval;
 
   const DailyLog({
     required this.id,
@@ -106,15 +175,38 @@ class DailyLog {
     required this.items,
     required this.notes,
     this.foremanName = '',
+    this.approval,
   });
 
   int get okCount => items.where((e) => e.status == CheckStatus.ok).length;
   int get notOkCount => items.where((e) => e.status == CheckStatus.notOk).length;
+  bool get isApproved => approval != null;
+  String get approvalStatusLabel =>
+      isApproved ? 'Approved' : 'Pending Approval';
 
   /// Active for 1 hour after submission; locked afterwards.
   bool isEditable({DateTime? now}) {
+    if (isApproved) return false;
     final current = now ?? DateTime.now();
     return current.difference(createdAt) <= const Duration(hours: 1);
+  }
+
+  DailyLog copyWith({
+    ApprovalInfo? approval,
+  }) {
+    return DailyLog(
+      id: id,
+      dateKey: dateKey,
+      createdAt: createdAt,
+      operatorName: operatorName,
+      employeeId: employeeId,
+      jalur: jalur,
+      shift: shift,
+      items: items,
+      notes: notes,
+      foremanName: foremanName,
+      approval: approval ?? this.approval,
+    );
   }
 
   Map<String, dynamic> toJson() => {
@@ -128,6 +220,7 @@ class DailyLog {
         'items': items.map((e) => e.toJson()).toList(),
         'notes': notes,
         'foremanName': foremanName,
+        if (approval != null) 'approval': approval!.toJson(),
       };
 
   factory DailyLog.fromJson(Map<String, dynamic> json) {
@@ -153,6 +246,8 @@ class DailyLog {
       ];
     }
 
+    final rawApproval = json['approval'] as Map<String, dynamic>?;
+
     return DailyLog(
       id: json['id'] as String,
       dateKey: json['dateKey'] as String,
@@ -164,6 +259,7 @@ class DailyLog {
       items: parsedItems,
       notes: json['notes'] as String? ?? '',
       foremanName: json['foremanName'] as String? ?? '',
+      approval: rawApproval != null ? ApprovalInfo.fromJson(rawApproval) : null,
     );
   }
 }

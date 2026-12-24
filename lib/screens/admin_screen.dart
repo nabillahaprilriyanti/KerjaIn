@@ -4,8 +4,10 @@ import '../services/local_storage_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/csv_exporter.dart';
 import '../utils/date_formatter.dart';
+import '../widgets/approve_dialog.dart';
 import '../widgets/report_filter_bar.dart';
 import 'login_screen.dart';
+import 'report_detail_screen.dart';
 
 class AdminScreen extends StatefulWidget {
   final LocalStorageService storageService;
@@ -79,34 +81,25 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
-  Future<void> _confirmAndDeleteLog(DailyLog log) async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _showOperatorFormDialog({OperatorProfile? existing}) async {
+    final isEdit = existing != null;
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Laporan'),
-        content: Text(
-          'Hapus laporan ${log.operatorName} tanggal ${IndonesianDateFormatter.formatFullDate(log.createdAt)}?',
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(96, 44)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Hapus'),
-          ),
-        ],
+      builder: (_) => _OperatorFormDialog(
+        existing: existing,
+        storageService: widget.storageService,
       ),
     );
 
-    if (confirmed == true) {
-      await widget.storageService.deleteLog(log.id);
+    if (saved == true) {
       await _loadData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Laporan berhasil dihapus')),
+        SnackBar(
+          content: Text(
+            isEdit ? 'Data operator diperbarui' : 'Operator baru ditambahkan',
+          ),
+        ),
       );
     }
   }
@@ -139,6 +132,38 @@ class _AdminScreenState extends State<AdminScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profil operator dihapus')),
+      );
+    }
+  }
+
+  Future<void> _openReportDetail(DailyLog log) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReportDetailScreen(
+          log: log,
+          storageService: widget.storageService,
+          canApprove: true,
+        ),
+      ),
+    );
+    await _loadData();
+  }
+
+  Future<void> _approveLogFromCard(DailyLog log) async {
+    final approved = await showApproveAndSignDialog(
+      context: context,
+      log: log,
+      storageService: widget.storageService,
+    );
+    if (approved != null) {
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Laporan disetujui (${approved.approval?.reportCode ?? ''})',
+          ),
+        ),
       );
     }
   }
@@ -293,7 +318,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 icon: Icons.people_outline,
                 active: _currentTabIndex == 1,
               ),
-              label: 'Profil Operator',
+              label: 'Kelola Operator',
             ),
           ],
         ),
@@ -416,135 +441,167 @@ class _AdminScreenState extends State<AdminScreen> {
                         .where((i) => i.status == CheckStatus.notOk)
                         .toList();
 
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.borderGray,
-                          width: 1.2,
+                    return InkWell(
+                      onTap: () => _openReportDetail(log),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.borderGray,
+                            width: 1,
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      IndonesianDateFormatter.formatFullDate(
-                                        log.createdAt,
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.black,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      log.jalur.isEmpty
-                                          ? '${log.operatorName} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}'
-                                          : '${log.operatorName} • Jalur ${log.jalur} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => _confirmAndDeleteLog(log),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(0, 36),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: log.isApproved
+                                        ? AppColors.primaryBlue
+                                        : AppColors.softBlue,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    log.isApproved
+                                        ? 'Approved • ${log.approval!.reportCode}'
+                                        : 'Pending Approval',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: log.isApproved
+                                          ? AppColors.white
+                                          : AppColors.black,
+                                    ),
                                   ),
                                 ),
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 16,
-                                  color: AppColors.black,
-                                ),
-                                label: const Text('Hapus'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.softBlue,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Ringkasan: ${log.items.length} item (OK: ${log.okCount} • N-OK: ${log.notOkCount})',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
+                                const Spacer(),
+                                const Text(
+                                  'Detail & PDF >',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                     color: AppColors.black,
                                   ),
                                 ),
-                                if (notOkItems.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Temuan N-OK:',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.black,
-                                    ),
-                                  ),
-                                  ...notOkItems.map(
-                                    (item) => Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        item.keterangan.isEmpty
-                                            ? '• ${item.number}. ${item.itemName} [N-OK]'
-                                            : '• ${item.number}. ${item.itemName} [N-OK] — ${item.keterangan}',
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        IndonesianDateFormatter.formatFullDate(
+                                          log.createdAt,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.black,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        log.jalur.isEmpty
+                                            ? '${log.operatorName} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}'
+                                            : '${log.operatorName} • Jalur ${log.jalur} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}',
                                         style: const TextStyle(
                                           fontSize: 13,
                                           color: AppColors.black,
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ],
                             ),
-                          ),
-                          if (log.notes.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              'Catatan: ${log.notes}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.black,
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.softBlue,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Ringkasan: ${log.items.length} item (OK: ${log.okCount} • N-OK: ${log.notOkCount})',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.black,
+                                    ),
+                                  ),
+                                  if (notOkItems.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    const Text(
+                                      'Temuan N-OK:',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.black,
+                                      ),
+                                    ),
+                                    ...notOkItems.map(
+                                      (item) => Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          item.keterangan.isEmpty
+                                              ? '• ${item.number}. ${item.itemName} [N-OK]'
+                                              : '• ${item.number}. ${item.itemName} [N-OK] — ${item.keterangan}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: AppColors.black,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                          ],
-                          if (log.foremanName.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Mengetahui: ${log.foremanName}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.black,
+                            if (log.notes.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Catatan: ${log.notes}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.black,
+                                ),
                               ),
-                            ),
+                            ],
+                            if (!log.isApproved) ...[
+                              const SizedBox(height: 10),
+                              ElevatedButton.icon(
+                                onPressed: () => _approveLogFromCard(log),
+                                style: ElevatedButton.styleFrom(
+                                  minimumSize: const Size(double.infinity, 40),
+                                ),
+                                icon: const Icon(
+                                  Icons.qr_code_2,
+                                  size: 18,
+                                  color: AppColors.white,
+                                ),
+                                label: const Text('Approve & Sign'),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     );
                   },
@@ -580,13 +637,35 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              Text(
-                'Total Operator Terdaftar: ${filteredOps.length}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.black,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Total Operator Terdaftar: ${filteredOps.length}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.black,
+                      ),
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () => _showOperatorFormDialog(),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    icon: const Icon(
+                      Icons.person_add_outlined,
+                      size: 16,
+                      color: AppColors.white,
+                    ),
+                    label: const Text(
+                      'Tambah',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -660,18 +739,9 @@ class _AdminScreenState extends State<AdminScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'NIP: ${op.employeeId.isEmpty ? "-" : op.employeeId} • Jalur: ${op.jalur.isEmpty ? "-" : op.jalur}',
+                                  'NIP: ${op.employeeId.isEmpty ? "-" : op.employeeId} • $reportCount laporan tersimpan',
                                   style: const TextStyle(
                                     fontSize: 13,
-                                    color: AppColors.black,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${op.defaultShift} • $reportCount laporan tersimpan',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
                                     color: AppColors.black,
                                   ),
                                 ),
@@ -679,8 +749,17 @@ class _AdminScreenState extends State<AdminScreen> {
                             ),
                           ),
                           IconButton(
+                            onPressed: () =>
+                                _showOperatorFormDialog(existing: op),
+                            tooltip: 'Edit Operator',
+                            icon: const Icon(
+                              Icons.edit_outlined,
+                              color: AppColors.black,
+                            ),
+                          ),
+                          IconButton(
                             onPressed: () => _confirmAndDeleteOperator(op),
-                            tooltip: 'Hapus Profil',
+                            tooltip: 'Hapus Operator',
                             icon: const Icon(
                               Icons.delete_outline,
                               color: AppColors.black,
@@ -712,6 +791,164 @@ class _AdminNavIcon extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
       ),
       child: Icon(icon, color: AppColors.black),
+    );
+  }
+}
+
+class _OperatorFormDialog extends StatefulWidget {
+  final OperatorProfile? existing;
+  final LocalStorageService storageService;
+
+  const _OperatorFormDialog({
+    required this.existing,
+    required this.storageService,
+  });
+
+  @override
+  State<_OperatorFormDialog> createState() => _OperatorFormDialogState();
+}
+
+class _OperatorFormDialogState extends State<_OperatorFormDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _nipController;
+  late final TextEditingController _passwordController;
+  bool _obscurePassword = true;
+  String? _errorMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _nameController = TextEditingController(text: existing?.name ?? '');
+    _nipController = TextEditingController(text: existing?.employeeId ?? '');
+    _passwordController =
+        TextEditingController(text: existing?.password ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _nipController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    final nip = _nipController.text.trim();
+    final pass = _passwordController.text.trim();
+    if (name.isEmpty || nip.isEmpty || pass.isEmpty) {
+      setState(() {
+        _errorMsg = 'Nama, NIP, dan Password wajib diisi.';
+      });
+      return;
+    }
+
+    final profile = OperatorProfile(
+      name: name,
+      employeeId: nip,
+      password: pass,
+      jalur: '',
+      defaultShift: AppConstants.shifts.first,
+    );
+
+    if (widget.existing != null) {
+      await widget.storageService.updateRegisteredOperator(
+        widget.existing!,
+        profile,
+      );
+    } else {
+      await widget.storageService.upsertRegisteredOperator(profile);
+    }
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEdit = widget.existing != null;
+    return AlertDialog(
+      title: Text(isEdit ? 'Edit Operator' : 'Tambah Operator'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Nama Operator *',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(isDense: true),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'ID Karyawan / NIP *',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _nipController,
+              decoration: const InputDecoration(isDense: true),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Password *',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              decoration: InputDecoration(
+                isDense: true,
+                suffixIcon: IconButton(
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 18,
+                    color: AppColors.black,
+                  ),
+                ),
+              ),
+            ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.softBlue,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.primaryBlue),
+                ),
+                child: Text(
+                  _errorMsg!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.black,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(100, 44)),
+          onPressed: _save,
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

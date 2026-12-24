@@ -46,9 +46,11 @@ class _LoginScreenState extends State<LoginScreen> {
       _isSaving = true;
     });
 
-    // Check Admin credentials first (NIP: admin, Password: 1234)
-    if (widget.storageService.isAdminCredentials(nip, password)) {
-      await widget.storageService.setSessionRole('admin');
+    // Check Admin credentials first (registered Admin or default admin/1234)
+    final matchedAdmin =
+        await widget.storageService.authenticateAdmin(nip, password);
+    if (matchedAdmin != null) {
+      await widget.storageService.saveAdminProfile(matchedAdmin);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
@@ -105,49 +107,37 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryBlue,
-                  borderRadius: BorderRadius.circular(16),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              color: AppColors.primaryBlue,
+              child: const Text(
+                AppConstants.appTitle,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.white,
+                  letterSpacing: -0.3,
                 ),
-                child: Row(
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.black,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.fact_check_outlined,
-                        size: 28,
+                    const Text(
+                      'Masuk',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
                         color: AppColors.black,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    const Text(
-                      AppConstants.appTitle,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 28),
+                    const SizedBox(height: 20),
               const Text(
                 'ID Karyawan / NIP *',
                 style: TextStyle(
@@ -223,8 +213,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-            ],
-          ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

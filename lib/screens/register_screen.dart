@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/local_storage_service.dart';
 import '../theme/app_theme.dart';
+import 'admin_screen.dart';
 import 'home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -17,21 +18,31 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  bool _isAdminRole = false;
+
   final _nameController = TextEditingController();
   final _idController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _adminPinController = TextEditingController();
 
-  String _selectedJalur = AppConstants.jalurs.first;
-  String _selectedShift = AppConstants.shifts.first;
+  String _selectedAdminRole = 'Foreman';
   String? _nameError;
+  String? _pinError;
   bool _obscurePassword = true;
   bool _isSaving = false;
+
+  static const List<String> _adminRoles = [
+    'Ass. Manager',
+    'Foreman',
+    'SPV',
+  ];
 
   @override
   void dispose() {
     _nameController.dispose();
     _idController.dispose();
     _passwordController.dispose();
+    _adminPinController.dispose();
     super.dispose();
   }
 
@@ -42,7 +53,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (name.isEmpty) {
       setState(() {
-        _nameError = 'Nama Operator wajib diisi';
+        _nameError = _isAdminRole
+            ? 'Nama wajib diisi'
+            : 'Nama Operator wajib diisi';
       });
       return;
     }
@@ -51,8 +64,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
+    if (_isAdminRole) {
+      final pin = _adminPinController.text.trim();
+      if (pin.length < 4) {
+        setState(() {
+          _pinError = 'PIN Otorisasi minimal 4 digit';
+        });
+        return;
+      }
+
+      setState(() {
+        _nameError = null;
+        _pinError = null;
+        _isSaving = true;
+      });
+
+      final adminProfile = AdminProfile(
+        name: name,
+        employeeId: nip,
+        password: password,
+        role: _selectedAdminRole,
+        approvalPin: pin,
+      );
+      await widget.storageService.saveAdminProfile(adminProfile);
+
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => AdminScreen(storageService: widget.storageService),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+
     setState(() {
       _nameError = null;
+      _pinError = null;
       _isSaving = true;
     });
 
@@ -60,13 +108,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
       name: name,
       employeeId: nip,
       password: password,
-      jalur: _selectedJalur,
-      defaultShift: _selectedShift,
+      jalur: '',
+      defaultShift: AppConstants.shifts.first,
     );
 
     await widget.storageService.saveProfile(profile);
 
-    final defaultTime = AppConstants.defaultReminderTimeForShift(_selectedShift);
+    final defaultTime =
+        AppConstants.defaultReminderTimeForShift(AppConstants.shifts.first);
     await widget.storageService.saveReminderSettings(
       ReminderSettings(
         enabled: true,
@@ -100,9 +149,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Nama Operator *',
-                style: TextStyle(
+              // Role switcher: Operator | Admin
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.borderGray, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _RegisterTypeButton(
+                        label: 'Operator',
+                        selected: !_isAdminRole,
+                        onTap: () => setState(() {
+                          _isAdminRole = false;
+                          _nameError = null;
+                          _pinError = null;
+                        }),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: _RegisterTypeButton(
+                        label: 'Admin',
+                        selected: _isAdminRole,
+                        onTap: () => setState(() {
+                          _isAdminRole = true;
+                          _nameError = null;
+                          _pinError = null;
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              Text(
+                _isAdminRole ? 'Nama Lengkap *' : 'Nama Operator *',
+                style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: AppColors.black,
@@ -157,7 +244,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               TextField(
                 controller: _passwordController,
                 obscureText: _obscurePassword,
-                textInputAction: TextInputAction.done,
+                textInputAction:
+                    _isAdminRole ? TextInputAction.next : TextInputAction.done,
                 style: const TextStyle(color: AppColors.black, fontSize: 16),
                 decoration: InputDecoration(
                   prefixIcon:
@@ -174,130 +262,90 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
-              const Text(
-                'Jalur',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
+              if (_isAdminRole) ...[
+                const SizedBox(height: 18),
+                const Text(
+                  'Jabatan *',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.black,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: AppConstants.jalurs.map((jalur) {
-                  final isSelected = _selectedJalur == jalur;
-                  return InkWell(
-                    onTap: () => setState(() => _selectedJalur = jalur),
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      constraints:
-                          const BoxConstraints(minWidth: 84, minHeight: 46),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            isSelected ? AppColors.primaryBlue : AppColors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.black
-                              : AppColors.borderGray,
-                          width: isSelected ? 1.6 : 1.2,
+                const SizedBox(height: 8),
+                Row(
+                  children: _adminRoles.map((role) {
+                    final selected = _selectedAdminRole == role;
+                    return Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          right: role == _adminRoles.last ? 0 : 6,
                         ),
-                      ),
-                      child: Text(
-                        'Jalur $jalur',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color:
-                              isSelected ? AppColors.white : AppColors.black,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Shift Default',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...AppConstants.shifts.map((shift) {
-                final isSelected = _selectedShift == shift;
-                final defaultTime =
-                    AppConstants.defaultReminderTimeForShift(shift);
-                final timeLabel =
-                    '${defaultTime.hour.toString().padLeft(2, '0')}:${defaultTime.minute.toString().padLeft(2, '0')}';
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: InkWell(
-                    onTap: () => setState(() => _selectedShift = shift),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 54),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            isSelected ? AppColors.softBlue : AppColors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected
-                              ? AppColors.primaryBlue
-                              : AppColors.borderGray,
-                          width: isSelected ? 1.8 : 1.2,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isSelected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_off,
-                            color: isSelected
-                                ? AppColors.primaryBlue
-                                : AppColors.black,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
+                        child: InkWell(
+                          onTap: () =>
+                              setState(() => _selectedAdminRole = role),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppColors.primaryBlue
+                                  : AppColors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.primaryBlue
+                                    : AppColors.borderGray,
+                              ),
+                            ),
                             child: Text(
-                              shift,
-                              style: const TextStyle(
-                                fontSize: 16,
+                              role,
+                              style: TextStyle(
+                                fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.black,
+                                color: selected
+                                    ? AppColors.white
+                                    : AppColors.black,
                               ),
                             ),
                           ),
-                          Text(
-                            timeLabel,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.black,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Buat PIN Otorisasi (min. 4 digit) *',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.black,
                   ),
-                );
-              }),
-              const SizedBox(height: 20),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _adminPinController,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  style: const TextStyle(color: AppColors.black, fontSize: 16),
+                  onChanged: (_) {
+                    if (_pinError != null) {
+                      setState(() => _pinError = null);
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    prefixIcon:
+                        Icon(Icons.verified_user_outlined, color: AppColors.black),
+                  ),
+                ),
+                if (_pinError != null) ...[
+                  const SizedBox(height: 6),
+                  _RegisterErrorBox(message: _pinError!),
+                ],
+              ],
+              const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: _isSaving ? null : _handleRegister,
                 child: Text(_isSaving ? 'Menyimpan...' : 'Daftar & Masuk'),
@@ -322,6 +370,42 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RegisterTypeButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _RegisterTypeButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primaryBlue : AppColors.white,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? AppColors.white : AppColors.black,
           ),
         ),
       ),

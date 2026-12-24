@@ -102,16 +102,16 @@ ThemeData buildAppTheme() {
       labelStyle: const TextStyle(color: AppColors.black),
       hintStyle: TextStyle(color: AppColors.black.withValues(alpha: 0.55)),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.borderGray, width: 1.2),
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppColors.borderGray, width: 1),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.borderGray, width: 1.2),
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppColors.borderGray, width: 1),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.primaryBlue, width: 2),
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.5),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -121,12 +121,12 @@ ThemeData buildAppTheme() {
         disabledBackgroundColor: AppColors.borderGray,
         disabledForegroundColor: AppColors.black.withValues(alpha: 0.45),
         elevation: 0,
-        minimumSize: const Size(double.infinity, 52),
+        minimumSize: const Size(double.infinity, 48),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
         ),
         textStyle: const TextStyle(
-          fontSize: 16,
+          fontSize: 15,
           fontWeight: FontWeight.w700,
           color: AppColors.white,
         ),
@@ -136,10 +136,10 @@ ThemeData buildAppTheme() {
       style: OutlinedButton.styleFrom(
         backgroundColor: AppColors.white,
         foregroundColor: AppColors.black,
-        side: const BorderSide(color: AppColors.borderGray, width: 1.2),
-        minimumSize: const Size(0, 48),
+        side: const BorderSide(color: AppColors.borderGray, width: 1),
+        minimumSize: const Size(0, 44),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
         ),
         textStyle: const TextStyle(
           fontSize: 14,
@@ -152,7 +152,7 @@ ThemeData buildAppTheme() {
       backgroundColor: AppColors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         side: const BorderSide(color: AppColors.borderGray),
       ),
       titleTextStyle: const TextStyle(

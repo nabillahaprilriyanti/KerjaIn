@@ -17,7 +17,6 @@ class _EditLogScreenState extends State<EditLogScreen> {
   late final List<TextEditingController> _itemNoteControllers;
   final Set<int> _expandedNoteIndices = {};
   late final TextEditingController _notesController;
-  late final TextEditingController _foremanController;
 
   @override
   void initState() {
@@ -39,7 +38,6 @@ class _EditLogScreenState extends State<EditLogScreen> {
     }
 
     _notesController = TextEditingController(text: widget.log.notes);
-    _foremanController = TextEditingController(text: widget.log.foremanName);
   }
 
   @override
@@ -48,7 +46,6 @@ class _EditLogScreenState extends State<EditLogScreen> {
       c.dispose();
     }
     _notesController.dispose();
-    _foremanController.dispose();
     super.dispose();
   }
 
@@ -103,7 +100,6 @@ class _EditLogScreenState extends State<EditLogScreen> {
       shift: widget.log.shift,
       items: updatedItems,
       notes: _notesController.text.trim(),
-      foremanName: _foremanController.text.trim(),
     );
 
     Navigator.of(context).pop(updatedLog);
@@ -294,26 +290,6 @@ class _EditLogScreenState extends State<EditLogScreen> {
                   maxLines: 3,
                   style: const TextStyle(color: AppColors.black, fontSize: 15),
                   decoration: const InputDecoration(),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Mengetahui (Foreman / Svp)',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.black,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _foremanController,
-                  style: const TextStyle(color: AppColors.black, fontSize: 15),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(
-                      Icons.verified_user_outlined,
-                      color: AppColors.black,
-                    ),
-                  ),
                 ),
               ],
             ),

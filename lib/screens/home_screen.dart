@@ -7,6 +7,7 @@ import '../utils/csv_exporter.dart';
 import '../utils/date_formatter.dart';
 import '../widgets/report_filter_bar.dart';
 import 'edit_log_screen.dart';
+import 'report_detail_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -26,13 +27,16 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentTabIndex = 0;
 
+  // Must be selected fresh for each report so operator never forgets after moving
+  String? _selectedJalur;
+  String? _selectedShift;
+
   // Map from activity index (0..14) to OK / N-OK status
   final Map<int, CheckStatus> _itemStatuses = {};
   late final List<TextEditingController> _itemNoteControllers;
   final Set<int> _expandedNoteIndices = {};
 
   final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _foremanController = TextEditingController();
 
   List<DailyLog> _logs = [];
   bool _isLoadingLogs = true;
@@ -81,7 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
       c.dispose();
     }
     _notesController.dispose();
-    _foremanController.dispose();
     super.dispose();
   }
 
@@ -116,8 +119,32 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  bool get _canSubmit =>
+      _selectedJalur != null &&
+      _selectedShift != null &&
+      _itemStatuses.isNotEmpty &&
+      !_isSaving;
+
+  Future<void> _selectShift(String shift) async {
+    setState(() => _selectedShift = shift);
+    final currentSettings = await widget.storageService.getReminderSettings(
+      fallbackShift: shift,
+    );
+    final defaultTime = AppConstants.defaultReminderTimeForShift(shift);
+    final updatedSettings = currentSettings.copyWith(
+      hour: defaultTime.hour,
+      minute: defaultTime.minute,
+    );
+    await widget.storageService.saveReminderSettings(updatedSettings);
+    final submittedToday = await widget.storageService.hasSubmittedToday();
+    await NotificationService.instance.syncDailyReminder(
+      settings: updatedSettings,
+      submittedToday: submittedToday,
+    );
+  }
+
   Future<void> _saveReport() async {
-    if (_itemStatuses.isEmpty || _isSaving) return;
+    if (!_canSubmit) return;
 
     setState(() => _isSaving = true);
 
@@ -143,24 +170,24 @@ class _HomeScreenState extends State<HomeScreen> {
       createdAt: now,
       operatorName: widget.profile.name,
       employeeId: widget.profile.employeeId,
-      jalur: widget.profile.jalur,
-      shift: widget.profile.defaultShift,
+      jalur: _selectedJalur!,
+      shift: _selectedShift!,
       items: items,
       notes: _notesController.text.trim(),
-      foremanName: _foremanController.text.trim(),
     );
 
     await widget.storageService.addLog(newLog);
 
     if (!mounted) return;
     setState(() {
+      _selectedJalur = null;
+      _selectedShift = null;
       _itemStatuses.clear();
       _expandedNoteIndices.clear();
       for (final c in _itemNoteControllers) {
         c.clear();
       }
       _notesController.clear();
-      _foremanController.clear();
       _isSaving = false;
     });
 
@@ -271,6 +298,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _openReportDetail(DailyLog log) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReportDetailScreen(
+          log: log,
+          storageService: widget.storageService,
+          canApprove: false,
+        ),
+      ),
+    );
+    await _loadLogsAndSyncReminder();
+  }
+
   @override
   Widget build(BuildContext context) {
     final formattedDate = IndonesianDateFormatter.formatFullDate(DateTime.now());
@@ -304,9 +344,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            widget.profile.jalur.isEmpty
-                                ? '${widget.profile.name} • ${widget.profile.defaultShift}'
-                                : '${widget.profile.name} • Jalur ${widget.profile.jalur} • ${widget.profile.defaultShift}',
+                            widget.profile.employeeId.isEmpty
+                                ? widget.profile.name
+                                : '${widget.profile.name} • ${widget.profile.employeeId}',
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -327,18 +367,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     IconButton(
                       onPressed: _openSettings,
                       tooltip: 'Pengaturan & Profil',
-                      icon: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.softBlue,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.black, width: 1),
-                        ),
-                        child: const Icon(
-                          Icons.settings_outlined,
-                          color: AppColors.black,
-                          size: 22,
-                        ),
+                      icon: const Icon(
+                        Icons.settings_outlined,
+                        color: AppColors.white,
+                        size: 24,
                       ),
                     ),
                   ],
@@ -412,77 +444,193 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-            children: [
-              // Progress & Quick Action Bar
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+              // Compact Flat Jalur & Shift Bar
               Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.softBlue,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primaryBlue, width: 1.2),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                decoration: const BoxDecoration(
+                  color: AppColors.white,
+                  border: Border(
+                    bottom: BorderSide(color: AppColors.borderGray, width: 1),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Text(
+                      'Jalur *',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.black,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (int i = 0; i < AppConstants.jalurs.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(
+                                () => _selectedJalur = AppConstants.jalurs[i],
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                height: 34,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _selectedJalur == AppConstants.jalurs[i]
+                                      ? AppColors.primaryBlue
+                                      : AppColors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: _selectedJalur ==
+                                            AppConstants.jalurs[i]
+                                        ? AppColors.primaryBlue
+                                        : AppColors.borderGray,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  AppConstants.jalurs[i],
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: _selectedJalur ==
+                                            AppConstants.jalurs[i]
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: _selectedJalur ==
+                                            AppConstants.jalurs[i]
+                                        ? AppColors.white
+                                        : AppColors.black,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Shift *',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.black,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: AppConstants.shifts.map((shift) {
+                        final selected = _selectedShift == shift;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: shift == AppConstants.shifts.first ? 6 : 0,
+                            ),
+                            child: InkWell(
+                              onTap: () => _selectShift(shift),
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                height: 34,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.primaryBlue
+                                      : AppColors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.primaryBlue
+                                        : AppColors.borderGray,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Text(
+                                  shift,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: selected
+                                        ? AppColors.white
+                                        : AppColors.black,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Table Summary & Quick Action Strip
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: const BoxDecoration(
+                  color: AppColors.softBlue,
+                  border: Border(
+                    bottom: BorderSide(color: AppColors.borderGray, width: 1),
+                  ),
+                ),
+                child: Column(
+                  children: [
                     Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '$checkedCount dari $total item diperiksa',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.black,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'OK: $okCount  •  N-OK: $notOkCount',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.black,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        OutlinedButton(
-                          onPressed: _markAllOk,
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: AppColors.white,
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            side: const BorderSide(
-                              color: AppColors.black,
-                              width: 1,
-                            ),
-                          ),
-                          child: const Text(
-                            'Semua OK',
-                            style: TextStyle(
+                          child: Text(
+                            '$checkedCount dari $total item diperiksa  (OK: $okCount • N-OK: $notOkCount)',
+                            style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: AppColors.black,
                             ),
                           ),
                         ),
+                        InkWell(
+                          onTap: _markAllOk,
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.white,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppColors.borderGray,
+                                width: 1,
+                              ),
+                            ),
+                            child: const Text(
+                              'Semua OK',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.black,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
                         value: progress,
-                        minHeight: 8,
+                        minHeight: 4,
                         backgroundColor: AppColors.white,
                         valueColor: const AlwaysStoppedAnimation<Color>(
                           AppColors.primaryBlue,
@@ -492,9 +640,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
 
-              // Checklist Items (NO | LIST ITEM | OK | N-OK | KETERANGAN)
+              // Flat Spreadsheet-style Checklist Rows
               ...List.generate(AppConstants.routineActivities.length, (index) {
                 final activity = AppConstants.routineActivities[index];
                 final status = _itemStatuses[index];
@@ -503,183 +650,146 @@ class _HomeScreenState extends State<HomeScreen> {
                 final showNote =
                     _expandedNoteIndices.contains(index) || isNotOk;
 
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: status != null ? AppColors.softBlue : AppColors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: status != null
-                            ? AppColors.primaryBlue
-                            : AppColors.borderGray,
-                        width: status != null ? 1.6 : 1.2,
-                      ),
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: status != null
+                        ? AppColors.softBlue.withValues(alpha: 0.45)
+                        : AppColors.white,
+                    border: const Border(
+                      bottom: BorderSide(color: AppColors.borderGray, width: 1),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Number Badge
-                            Container(
-                              width: 28,
-                              height: 28,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            child: Text(
+                              '${index + 1}.',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.black,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              activity,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.black,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _StatusButton(
+                            label: 'OK',
+                            selected: isOk,
+                            filledBlue: true,
+                            onTap: () => _setItemStatus(index, CheckStatus.ok),
+                          ),
+                          const SizedBox(width: 4),
+                          _StatusButton(
+                            label: 'N-OK',
+                            selected: isNotOk,
+                            filledBlue: false,
+                            onTap: () =>
+                                _setItemStatus(index, CheckStatus.notOk),
+                          ),
+                          const SizedBox(width: 4),
+                          InkWell(
+                            onTap: () => _toggleNoteField(index),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              height: 32,
                               alignment: Alignment.center,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
                               decoration: BoxDecoration(
-                                color: AppColors.white,
+                                color: showNote
+                                    ? AppColors.primaryBlue
+                                    : AppColors.white,
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                  color: AppColors.borderGray,
+                                  color: showNote
+                                      ? AppColors.primaryBlue
+                                      : AppColors.borderGray,
                                   width: 1,
                                 ),
                               ),
                               child: Text(
-                                '${index + 1}',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.black,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            // Item Name
-                            Expanded(
-                              child: Text(
-                                activity,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.black,
-                                ),
-                              ),
-                            ),
-                            // Toggle keterangan button
-                            InkWell(
-                              onTap: () => _toggleNoteField(index),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
+                                'Ket',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: showNote
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
                                   color: showNote
-                                      ? AppColors.primaryBlue
-                                      : AppColors.white,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: showNote
-                                        ? AppColors.black
-                                        : AppColors.borderGray,
-                                    width: 1.2,
-                                  ),
+                                      ? AppColors.white
+                                      : AppColors.black,
                                 ),
-                                child: Text(
-                                  'Ket',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: showNote
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                    color: showNote
-                                        ? AppColors.white
-                                        : AppColors.black,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        // OK / N-OK Buttons
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _StatusButton(
-                                label: 'OK',
-                                icon: Icons.check,
-                                selected: isOk,
-                                filledBlue: true,
-                                onTap: () => _setItemStatus(index, CheckStatus.ok),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _StatusButton(
-                                label: 'N-OK',
-                                icon: Icons.close,
-                                selected: isNotOk,
-                                filledBlue: false,
-                                onTap: () =>
-                                    _setItemStatus(index, CheckStatus.notOk),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (showNote) ...[
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _itemNoteControllers[index],
-                            style: const TextStyle(
-                              color: AppColors.black,
-                              fontSize: 14,
-                            ),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
                               ),
                             ),
                           ),
                         ],
+                      ),
+                      if (showNote) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _itemNoteControllers[index],
+                          style: const TextStyle(
+                            color: AppColors.black,
+                            fontSize: 14,
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 );
               }),
 
-              const SizedBox(height: 8),
-              const Text(
-                'Catatan :',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _notesController,
-                maxLines: 3,
-                style: const TextStyle(color: AppColors.black, fontSize: 15),
-                decoration: const InputDecoration(),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Mengetahui (Foreman / Svp)',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.black,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _foremanController,
-                style: const TextStyle(color: AppColors.black, fontSize: 15),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(
-                    Icons.verified_user_outlined,
-                    color: AppColors.black,
-                  ),
+              // Notes & Foreman Section
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Catatan :',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.black,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _notesController,
+                      maxLines: 3,
+                      style:
+                          const TextStyle(color: AppColors.black, fontSize: 14),
+                      decoration: const InputDecoration(),
+                    ),
+                  ],
                 ),
               ),
             ],
+            ),
           ),
         ),
 
@@ -693,7 +803,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           child: ElevatedButton(
-            onPressed: _itemStatuses.isEmpty || _isSaving ? null : _saveReport,
+            onPressed: _canSubmit ? _saveReport : null,
             child: Text(_isSaving ? 'Menyimpan...' : 'Simpan Laporan'),
           ),
         ),
@@ -812,184 +922,219 @@ class _HomeScreenState extends State<HomeScreen> {
                         .toList();
                     final canEdit = log.isEditable();
 
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.borderGray,
-                          width: 1.2,
+                    return InkWell(
+                      onTap: () => _openReportDetail(log),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.borderGray,
+                            width: 1,
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      IndonesianDateFormatter.formatFullDate(
-                                        log.createdAt,
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.black,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      log.jalur.isEmpty
-                                          ? '${log.operatorName} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}'
-                                          : '${log.operatorName} • Jalur ${log.jalur} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    onPressed:
-                                        canEdit ? () => _editLog(log) : null,
-                                    tooltip: canEdit ? 'Edit' : 'Terkunci (>1 jam)',
-                                    style: IconButton.styleFrom(
-                                      minimumSize: const Size(38, 38),
-                                      padding: const EdgeInsets.all(6),
-                                      side: BorderSide(
-                                        color: canEdit
-                                            ? AppColors.borderGray
-                                            : AppColors.borderGray
-                                                .withValues(alpha: 0.5),
-                                        width: 1.2,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    icon: Icon(
-                                      Icons.edit_outlined,
-                                      size: 18,
-                                      color: canEdit
-                                          ? AppColors.black
-                                          : AppColors.black
-                                              .withValues(alpha: 0.35),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: log.isApproved
+                                        ? AppColors.primaryBlue
+                                        : AppColors.softBlue,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    log.isApproved
+                                        ? 'Approved • ${log.approval!.reportCode}'
+                                        : 'Pending Approval',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: log.isApproved
+                                          ? AppColors.white
+                                          : AppColors.black,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  OutlinedButton.icon(
-                                    onPressed: canEdit
-                                        ? () => _confirmAndDeleteLog(log)
-                                        : null,
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 38),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
+                                ),
+                                const Spacer(),
+                                const Text(
+                                  'Detail & PDF >',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        IndonesianDateFormatter.formatFullDate(
+                                          log.createdAt,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.black,
+                                        ),
                                       ),
-                                    ),
-                                    icon: Icon(
-                                      canEdit
-                                          ? Icons.delete_outline
-                                          : Icons.lock_outline,
-                                      size: 18,
-                                      color: canEdit
-                                          ? AppColors.black
-                                          : AppColors.black
-                                              .withValues(alpha: 0.35),
-                                    ),
-                                    label: Text(
-                                      'Hapus',
-                                      style: TextStyle(
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        log.jalur.isEmpty
+                                            ? '${log.operatorName} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}'
+                                            : '${log.operatorName} • Jalur ${log.jalur} • ${log.shift} • Pukul ${IndonesianDateFormatter.formatTime(log.createdAt)}',
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: AppColors.black,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      onPressed:
+                                          canEdit ? () => _editLog(log) : null,
+                                      tooltip: canEdit
+                                          ? 'Edit'
+                                          : 'Terkunci (>1 jam)',
+                                      style: IconButton.styleFrom(
+                                        minimumSize: const Size(38, 38),
+                                        padding: const EdgeInsets.all(6),
+                                        side: BorderSide(
+                                          color: canEdit
+                                              ? AppColors.borderGray
+                                              : AppColors.borderGray
+                                                  .withValues(alpha: 0.5),
+                                          width: 1.2,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
                                         color: canEdit
                                             ? AppColors.black
                                             : AppColors.black
                                                 .withValues(alpha: 0.35),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.softBlue,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Ringkasan: ${log.items.length} item diperiksa (OK: ${log.okCount} • N-OK: ${log.notOkCount})',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.black,
-                                  ),
+                                    const SizedBox(width: 6),
+                                    OutlinedButton.icon(
+                                      onPressed: canEdit
+                                          ? () => _confirmAndDeleteLog(log)
+                                          : null,
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 38),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        canEdit
+                                            ? Icons.delete_outline
+                                            : Icons.lock_outline,
+                                        size: 18,
+                                        color: canEdit
+                                            ? AppColors.black
+                                            : AppColors.black
+                                                .withValues(alpha: 0.35),
+                                      ),
+                                      label: Text(
+                                        'Hapus',
+                                        style: TextStyle(
+                                          color: canEdit
+                                              ? AppColors.black
+                                              : AppColors.black
+                                                  .withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                if (notOkItems.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Temuan N-OK:',
-                                    style: TextStyle(
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.softBlue,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Ringkasan: ${log.items.length} item diperiksa (OK: ${log.okCount} • N-OK: ${log.notOkCount})',
+                                    style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.black,
                                     ),
                                   ),
-                                  ...notOkItems.map(
-                                    (item) => Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        item.keterangan.isEmpty
-                                            ? '• ${item.number}. ${item.itemName} [N-OK]'
-                                            : '• ${item.number}. ${item.itemName} [N-OK] — ${item.keterangan}',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          color: AppColors.black,
+                                  if (notOkItems.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    const Text(
+                                      'Temuan N-OK:',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.black,
+                                      ),
+                                    ),
+                                    ...notOkItems.map(
+                                      (item) => Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          item.keterangan.isEmpty
+                                              ? '• ${item.number}. ${item.itemName} [N-OK]'
+                                              : '• ${item.number}. ${item.itemName} [N-OK] — ${item.keterangan}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: AppColors.black,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ],
-                              ],
-                            ),
-                          ),
-                          if (log.notes.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              'Catatan: ${log.notes}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.black,
                               ),
                             ),
-                          ],
-                          if (log.foremanName.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Mengetahui: ${log.foremanName}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.black,
+                            if (log.notes.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Catatan: ${log.notes}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.black,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     );
                   },
@@ -1002,14 +1147,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _StatusButton extends StatelessWidget {
   final String label;
-  final IconData icon;
   final bool selected;
   final bool filledBlue;
   final VoidCallback onTap;
 
   const _StatusButton({
     required this.label,
-    required this.icon,
     required this.selected,
     required this.filledBlue,
     required this.onTap,
@@ -1018,37 +1161,33 @@ class _StatusButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bgColor = selected
-        ? (filledBlue ? AppColors.primaryBlue : AppColors.white)
+        ? (filledBlue ? AppColors.primaryBlue : AppColors.softBlue)
         : AppColors.white;
     final fgColor =
         (selected && filledBlue) ? AppColors.white : AppColors.black;
-    final borderColor = selected ? AppColors.black : AppColors.borderGray;
-    final borderWidth = selected ? 1.8 : 1.2;
+    final borderColor = selected
+        ? (filledBlue ? AppColors.primaryBlue : AppColors.black)
+        : AppColors.borderGray;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(6),
       child: Container(
-        height: 46,
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: borderColor, width: borderWidth),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: borderColor, width: 1),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18, color: fgColor),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: fgColor,
-              ),
-            ),
-          ],
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: fgColor,
+          ),
         ),
       ),
     );

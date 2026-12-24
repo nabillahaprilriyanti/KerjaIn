@@ -51,44 +51,96 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _pickReminderTime() async {
-    final initial = TimeOfDay(hour: _settings.hour, minute: _settings.minute);
-    final picked = await showTimePicker(
+  Future<void> _changeApprovalPin() async {
+    final currentController = TextEditingController();
+    final newController = TextEditingController();
+    String? errorMsg;
+
+    final saved = await showDialog<bool>(
       context: context,
-      initialTime: initial,
-      helpText: 'Pilih Waktu Pengingat',
-      cancelText: 'Batal',
-      confirmText: 'Simpan',
-      builder: (context, child) {
-        return Theme(
-          data: buildAppTheme(),
-          child: child!,
-        );
-      },
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Ubah PIN Otorisasi'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'PIN Saat Ini (default: 1234)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: currentController,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(isDense: true),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'PIN Baru (min. 4 digit)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: newController,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(isDense: true),
+              ),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMsg!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.black,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(minimumSize: const Size(96, 44)),
+              onPressed: () async {
+                final valid = await widget.storageService.verifyApprovalPin(
+                  currentController.text,
+                );
+                if (!valid) {
+                  setDialogState(() => errorMsg = 'PIN saat ini salah.');
+                  return;
+                }
+                final nextPin = newController.text.trim();
+                if (nextPin.length < 4) {
+                  setDialogState(
+                    () => errorMsg = 'PIN baru minimal 4 karakter.',
+                  );
+                  return;
+                }
+                await widget.storageService.setApprovalPin(nextPin);
+                if (ctx.mounted) Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
     );
 
-    if (picked != null) {
-      await _saveAndSyncSettings(
-        _settings.copyWith(hour: picked.hour, minute: picked.minute),
-      );
-      if (!mounted) return;
+    currentController.dispose();
+    newController.dispose();
+
+    if (saved == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Pengingat diatur pukul ${_settings.formattedTime}',
-          ),
-        ),
+        const SnackBar(content: Text('PIN Otorisasi berhasil diperbarui')),
       );
     }
-  }
-
-  Future<void> _sendTestNotification() async {
-    await NotificationService.instance.requestPermissions();
-    await NotificationService.instance.showTestNotification();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Notifikasi tes dikirim')),
-    );
   }
 
   Future<void> _confirmLogout() async {
@@ -191,7 +243,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 // Reminder Settings Section
                 const Text(
-                  'Pengaturan Pengingat',
+                  'Pengingat Otomatis',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -203,10 +255,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppColors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.borderGray, width: 1.2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.borderGray, width: 1),
                   ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -215,6 +268,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
+                            color: AppColors.black,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Shift 1: 15:30 • Shift 2: 23:30',
+                          style: TextStyle(
+                            fontSize: 13,
                             color: AppColors.black,
                           ),
                         ),
@@ -227,58 +287,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _settings.copyWith(enabled: val),
                         ),
                       ),
-                      const Divider(color: AppColors.borderGray),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        enabled: _settings.enabled,
-                        onTap: _settings.enabled ? _pickReminderTime : null,
-                        title: const Text(
-                          'Jam Pengingat',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.black,
-                          ),
-                        ),
-                        trailing: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _settings.enabled
-                                ? AppColors.softBlue
-                                : AppColors.borderGray,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppColors.primaryBlue,
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Text(
-                            _settings.formattedTime,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.black,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _sendTestNotification,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 48),
-                        ),
-                        icon: const Icon(
-                          Icons.notifications_active_outlined,
-                          color: AppColors.black,
-                        ),
-                        label: const Text('Tes Notifikasi'),
-                      ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _changeApprovalPin,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 46),
+                  ),
+                  icon: const Icon(Icons.pin_outlined, color: AppColors.black),
+                  label: const Text('Ubah PIN Otorisasi Approval'),
                 ),
                 const SizedBox(height: 28),
 

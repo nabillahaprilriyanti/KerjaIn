@@ -5,11 +5,15 @@ import 'package:log_kegiatan_harian_operator/screens/admin_screen.dart';
 import 'package:log_kegiatan_harian_operator/screens/home_screen.dart';
 import 'package:log_kegiatan_harian_operator/screens/login_screen.dart';
 import 'package:log_kegiatan_harian_operator/screens/register_screen.dart';
+import 'package:log_kegiatan_harian_operator/screens/report_detail_screen.dart';
 import 'package:log_kegiatan_harian_operator/services/local_storage_service.dart';
 import 'package:log_kegiatan_harian_operator/services/notification_service.dart';
 import 'package:log_kegiatan_harian_operator/theme/app_theme.dart';
 import 'package:log_kegiatan_harian_operator/utils/csv_exporter.dart';
 import 'package:log_kegiatan_harian_operator/utils/date_formatter.dart';
+import 'package:log_kegiatan_harian_operator/utils/pdf_exporter.dart';
+import 'package:log_kegiatan_harian_operator/utils/qr_payload_builder.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -115,7 +119,7 @@ void main() {
   });
 
   group('Widget Tests', () {
-    testWidgets('Register form requires name, NIP, password and shows Jalur 1-7',
+    testWidgets('Register form requires name and opens from Login',
         (WidgetTester tester) async {
       final storage = LocalStorageService();
       await tester.pumpWidget(
@@ -129,8 +133,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(RegisterScreen), findsOneWidget);
-      expect(find.text('Jalur 1'), findsOneWidget);
-      expect(find.text('Jalur 7'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Daftar & Masuk'));
       await tester.pumpAndSettle();
@@ -140,16 +142,36 @@ void main() {
       expect(find.text('Nama Operator wajib diisi'), findsOneWidget);
       expect(find.text('NIP wajib diisi'), findsNothing);
       expect(find.text('Password wajib diisi'), findsNothing);
+
+      // Register as Admin (Ass. Manager / Foreman / SPV)
+      await tester.tap(find.text('Admin'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).at(0), 'Andi Wijaya');
+      await tester.enterText(find.byType(TextField).at(1), 'SPV-99');
+      await tester.enterText(find.byType(TextField).at(2), 'rahasia');
+      await tester.tap(find.text('SPV'));
+      await tester.enterText(find.byType(TextField).at(3), '5678');
+      await tester.ensureVisible(find.text('Daftar & Masuk'));
+      await tester.tap(find.text('Daftar & Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminScreen), findsOneWidget);
+      expect(await storage.verifyApprovalPin('5678'), isTrue);
     });
 
     testWidgets(
-        'HomeScreen supports OK / N-OK selection and expands keterangan on N-OK',
+        'HomeScreen requires Jalur, Shift, and at least 1 checklist item to save',
         (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
       final storage = LocalStorageService();
       const profile = OperatorProfile(
         name: 'Panji Prasetyo',
         employeeId: 'OP-1024',
-        jalur: '1 s/d 2',
+        jalur: '',
         defaultShift: 'Shift 1',
       );
 
@@ -161,23 +183,27 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('0 dari 15 item diperiksa'), findsOneWidget);
+      expect(find.textContaining('0 dari 15 item diperiksa'), findsOneWidget);
 
-      final saveButton = tester.widget<ElevatedButton>(
+      // Select Jalur 3 and Shift 1 while visible at top
+      await tester.tap(find.text('3').first);
+      await tester.tap(find.text('Shift 1'));
+      await tester.pumpAndSettle();
+
+      // Still disabled until at least 1 checklist item is selected
+      final stillDisabled = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'Simpan Laporan'),
       );
-      expect(saveButton.onPressed, isNull);
+      expect(stillDisabled.onPressed, isNull);
 
-      // Tap N-OK on the first visible item
+      // Scroll down slightly if needed and tap first N-OK
+      await tester.ensureVisible(find.text('N-OK').first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('N-OK').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('1 dari 15 item diperiksa'), findsOneWidget);
-      expect(find.text('OK: 0  •  N-OK: 1'), findsOneWidget);
-      expect(
-        find.byType(TextField),
-        findsWidgets,
-      );
+      expect(find.textContaining('1 dari 15 item diperiksa'), findsOneWidget);
+      expect(find.textContaining('OK: 0 • N-OK: 1'), findsOneWidget);
 
       final enabledSaveButton = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'Simpan Laporan'),
@@ -212,12 +238,34 @@ void main() {
 
       expect(find.byType(AdminScreen), findsOneWidget);
       expect(find.text('Riwayat Laporan'), findsOneWidget);
-      expect(find.text('Profil Operator'), findsOneWidget);
+      expect(find.text('Kelola Operator'), findsOneWidget);
 
-      await tester.tap(find.text('Profil Operator'));
+      await tester.tap(find.text('Kelola Operator'));
       await tester.pumpAndSettle();
 
       expect(find.text('Panji Prasetyo'), findsOneWidget);
+
+      // Admin adds a new operator
+      await tester.tap(find.text('Tambah'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).at(1), 'Budi Santoso');
+      await tester.enterText(find.byType(TextField).at(2), 'OP-2050');
+      await tester.enterText(find.byType(TextField).at(3), 'pass123');
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Budi Santoso'), findsOneWidget);
+
+      // Admin edits Budi Santoso
+      await tester.tap(find.byIcon(Icons.edit_outlined).first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).at(1), 'Budi Edited');
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Budi Edited'), findsOneWidget);
     });
 
     testWidgets('AdminScreen filters reports by Shift and Jalur shortcuts',
@@ -377,6 +425,131 @@ void main() {
       expect(allEditButtons.length, 2);
       expect(allEditButtons[0].onPressed, isNotNull);
       expect(allEditButtons[1].onPressed, isNull);
+    });
+
+    test('Approval generates CHK-YYYYMMDD-XXX, QR payload, and valid PDF bytes',
+        () async {
+      final storage = LocalStorageService();
+      final created = DateTime(2026, 12, 23, 10, 0);
+      final log = DailyLog(
+        id: 'log-1',
+        dateKey: '2026-12-23',
+        createdAt: created,
+        operatorName: 'Panji Prasetyo',
+        employeeId: 'OP-1024',
+        jalur: '2',
+        shift: 'Shift 1',
+        items: const [
+          ChecklistItemResult(
+            number: 1,
+            itemName: 'Check Handle / Tuas',
+            status: CheckStatus.ok,
+          ),
+        ],
+        notes: 'Semua aman',
+      );
+      await storage.addLog(log);
+
+      expect(await storage.verifyApprovalPin('1234'), isTrue);
+      expect(await storage.verifyApprovalPin('9999'), isFalse);
+
+      final pendingPdf = await PdfReportExporter.buildPdfBytes(log);
+      expect(pendingPdf.length, greaterThan(500));
+      expect(String.fromCharCodes(pendingPdf.take(4)), '%PDF');
+
+      final approved = await storage.approveLog(
+        log: log,
+        approverName: 'Hendra Wijaya',
+        approverNip: 'SPV-01',
+        approverRole: 'Foreman',
+        nowOverride: DateTime(2026, 12, 23, 14, 15),
+      );
+
+      expect(approved.isApproved, isTrue);
+      expect(approved.approval!.reportCode, 'CHK-20261223-001');
+
+      final qrText = QrPayloadBuilder.buildQrText(approved);
+      expect(qrText, contains('APPROVED - DAILY CHECKLIST CRANE'));
+      expect(qrText, contains('ID Laporan : CHK-20261223-001'));
+      expect(qrText, contains('Disetujui  : Hendra Wijaya (Foreman - NIP: SPV-01)'));
+      expect(qrText, contains('Status     : VALID'));
+
+      final approvedPdf = await PdfReportExporter.buildPdfBytes(approved);
+      expect(approvedPdf.length, greaterThan(500));
+      expect(String.fromCharCodes(approvedPdf.take(4)), '%PDF');
+    });
+
+    testWidgets(
+        'ReportDetailScreen hides Approve for operator and allows it for Admin',
+        (WidgetTester tester) async {
+      final storage = LocalStorageService();
+      final log = DailyLog(
+        id: 'log-2',
+        dateKey: '2026-12-23',
+        createdAt: DateTime(2026, 12, 23, 10, 0),
+        operatorName: 'Panji Prasetyo',
+        employeeId: 'OP-1024',
+        jalur: '2',
+        shift: 'Shift 1',
+        items: const [
+          ChecklistItemResult(
+            number: 1,
+            itemName: 'Check Handle / Tuas',
+            status: CheckStatus.ok,
+          ),
+        ],
+        notes: '',
+      );
+      await storage.addLog(log);
+
+      // Operator view: Approve & Sign is hidden
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: ReportDetailScreen(
+            log: log,
+            storageService: storage,
+            canApprove: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Approve & Sign'), findsNothing);
+
+      // Admin view: Approve & Sign is shown with Ass. Manager, Foreman, SPV
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: ReportDetailScreen(
+            log: log,
+            storageService: storage,
+            canApprove: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending Approval'), findsOneWidget);
+      expect(find.byType(QrImageView), findsNothing);
+
+      await tester.ensureVisible(find.text('Approve & Sign'));
+      await tester.tap(find.text('Approve & Sign'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ass. Manager'), findsOneWidget);
+      expect(find.text('Foreman'), findsWidgets);
+      expect(find.text('SPV'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).at(0), 'Hendra Wijaya');
+      await tester.enterText(find.byType(TextField).at(1), 'SPV-01');
+      await tester.enterText(find.byType(TextField).at(3), '1234');
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Approved'), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.text('Export PDF'), findsOneWidget);
+      expect(find.text('Share PDF'), findsOneWidget);
     });
   });
 }
