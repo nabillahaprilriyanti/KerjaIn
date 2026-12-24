@@ -51,98 +51,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _changeApprovalPin() async {
-    final currentController = TextEditingController();
-    final newController = TextEditingController();
-    String? errorMsg;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Ubah PIN Otorisasi'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'PIN Saat Ini (default: 1234)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: currentController,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(isDense: true),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'PIN Baru (min. 4 digit)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: newController,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(isDense: true),
-              ),
-              if (errorMsg != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  errorMsg!,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.black,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(minimumSize: const Size(96, 44)),
-              onPressed: () async {
-                final valid = await widget.storageService.verifyApprovalPin(
-                  currentController.text,
-                );
-                if (!valid) {
-                  setDialogState(() => errorMsg = 'PIN saat ini salah.');
-                  return;
-                }
-                final nextPin = newController.text.trim();
-                if (nextPin.length < 4) {
-                  setDialogState(
-                    () => errorMsg = 'PIN baru minimal 4 karakter.',
-                  );
-                  return;
-                }
-                await widget.storageService.setApprovalPin(nextPin);
-                if (ctx.mounted) Navigator.of(ctx).pop(true);
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    currentController.dispose();
-    newController.dispose();
-
-    if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('PIN Otorisasi berhasil diperbarui')),
-      );
-    }
-  }
-
   Future<void> _confirmLogout() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -289,15 +197,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _changeApprovalPin,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 46),
-                  ),
-                  icon: const Icon(Icons.pin_outlined, color: AppColors.black),
-                  label: const Text('Ubah PIN Otorisasi Approval'),
                 ),
                 const SizedBox(height: 28),
 
