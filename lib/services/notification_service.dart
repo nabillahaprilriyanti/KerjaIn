@@ -16,7 +16,7 @@ class NotificationService {
   static const String channelDescription =
       'Pengingat harian sebelum jam pulang operator';
 
-  static const String reminderTitle = 'Pengingat Log Kegiatan Harian';
+  static const String reminderTitle = 'Pengingat daily checklist';
   static const String reminderBody =
       'Sudah mendekati jam pulang. Jangan lupa centang kegiatan hari ini!';
 
