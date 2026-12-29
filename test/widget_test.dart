@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:log_kegiatan_harian_operator/models/app_models.dart';
 import 'package:log_kegiatan_harian_operator/screens/admin_screen.dart';
 import 'package:log_kegiatan_harian_operator/screens/home_screen.dart';
@@ -8,6 +11,7 @@ import 'package:log_kegiatan_harian_operator/screens/register_screen.dart';
 import 'package:log_kegiatan_harian_operator/screens/report_detail_screen.dart';
 import 'package:log_kegiatan_harian_operator/services/local_storage_service.dart';
 import 'package:log_kegiatan_harian_operator/services/notification_service.dart';
+import 'package:log_kegiatan_harian_operator/services/supabase_service.dart';
 import 'package:log_kegiatan_harian_operator/theme/app_theme.dart';
 import 'package:log_kegiatan_harian_operator/utils/csv_exporter.dart';
 import 'package:log_kegiatan_harian_operator/utils/date_formatter.dart';
@@ -550,6 +554,69 @@ void main() {
       expect(find.byType(QrImageView), findsOneWidget);
       expect(find.text('Export PDF'), findsOneWidget);
       expect(find.text('Share PDF'), findsOneWidget);
+    });
+
+    test('SupabaseService syncs logs and operators via REST API', () async {
+      final postedTables = <String>[];
+      final mockClient = MockClient((request) async {
+        if (request.method == 'POST') {
+          postedTables.add(request.url.path);
+          return http.Response('', 201);
+        }
+        if (request.method == 'GET' && request.url.path.endsWith('daily_logs')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'remote-1',
+                'date_key': '2026-12-29',
+                'created_at': '2026-12-29T02:00:00.000Z',
+                'operator_name': 'Budi',
+                'employee_id': 'OP-1',
+                'jalur': '2',
+                'shift': 'Shift 1',
+                'items': [
+                  {
+                    'number': 1,
+                    'itemName': 'Check Handle / Tuas',
+                    'status': 'OK',
+                    'keterangan': '',
+                  },
+                ],
+                'notes': '',
+                'foreman_name': '',
+                'approval': null,
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      });
+
+      final supabase = SupabaseService(
+        client: mockClient,
+        baseUrl: 'https://demo.supabase.co',
+        anonKey: 'demo-key',
+      );
+      final storage = LocalStorageService(supabaseService: supabase);
+
+      final log = DailyLog(
+        id: 'local-1',
+        dateKey: '2026-12-29',
+        createdAt: DateTime(2026, 12, 29, 9, 0),
+        operatorName: 'Panji',
+        employeeId: 'OP-2',
+        jalur: '1',
+        shift: 'Shift 1',
+        items: const [],
+        notes: '',
+      );
+      await storage.addLog(log);
+      expect(postedTables, contains('/rest/v1/daily_logs'));
+
+      final mergedLogs = await storage.getLogs();
+      expect(mergedLogs.any((l) => l.id == 'remote-1'), isTrue);
+      expect(mergedLogs.any((l) => l.id == 'local-1'), isTrue);
     });
   });
 }

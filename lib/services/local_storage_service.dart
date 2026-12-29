@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_formatter.dart';
+import 'supabase_service.dart';
 
 class LocalStorageService {
   static const String _profileKey = 'operator_profile_v1';
@@ -17,6 +18,16 @@ class LocalStorageService {
   static const String defaultAdminNip = 'admin';
   static const String defaultAdminPassword = '1234';
   static const String defaultApprovalPin = '1234';
+
+  final SupabaseService _supabase;
+
+  LocalStorageService({SupabaseService? supabaseService})
+      : _supabase = supabaseService ?? SupabaseService();
+
+  bool isAdminCredentials(String nip, String password) {
+    return nip.trim().toLowerCase() == defaultAdminNip &&
+        password.trim() == defaultAdminPassword;
+  }
 
   Future<String> getApprovalPin() async {
     final prefs = await SharedPreferences.getInstance();
@@ -33,11 +44,6 @@ class LocalStorageService {
   Future<bool> verifyApprovalPin(String pin) async {
     final expected = await getApprovalPin();
     return pin.trim() == expected;
-  }
-
-  bool isAdminCredentials(String nip, String password) {
-    return nip.trim().toLowerCase() == defaultAdminNip &&
-        password.trim() == defaultAdminPassword;
   }
 
   Future<String?> getSessionRole() async {
@@ -77,6 +83,15 @@ class LocalStorageService {
 
   Future<List<AdminProfile>> getRegisteredAdmins() async {
     final prefs = await SharedPreferences.getInstance();
+    final remote = await _supabase.fetchAdmins();
+    if (remote != null) {
+      await prefs.setString(
+        _adminsListKey,
+        jsonEncode(remote.map((e) => e.toJson()).toList()),
+      );
+      return remote;
+    }
+
     final raw = prefs.getString(_adminsListKey);
     if (raw == null || raw.isEmpty) return [];
     try {
@@ -91,7 +106,17 @@ class LocalStorageService {
 
   Future<void> saveAdminProfile(AdminProfile admin) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = await getRegisteredAdmins();
+    final raw = prefs.getString(_adminsListKey);
+    final list = <AdminProfile>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        list.addAll(
+          decoded.map((e) => AdminProfile.fromJson(e as Map<String, dynamic>)),
+        );
+      } catch (_) {}
+    }
+
     final idx = list.indexWhere(
       (a) => a.employeeId.toLowerCase() == admin.employeeId.toLowerCase(),
     );
@@ -109,6 +134,8 @@ class LocalStorageService {
       await prefs.setString(_approvalPinKey, admin.approvalPin);
     }
     await prefs.setString(_sessionRoleKey, 'admin');
+
+    await _supabase.upsertAdmin(admin);
   }
 
   Future<AdminProfile?> getActiveAdmin() async {
@@ -144,6 +171,15 @@ class LocalStorageService {
 
   Future<List<OperatorProfile>> getRegisteredOperators() async {
     final prefs = await SharedPreferences.getInstance();
+    final remote = await _supabase.fetchOperators();
+    if (remote != null) {
+      await prefs.setString(
+        _operatorsListKey,
+        jsonEncode(remote.map((e) => e.toJson()).toList()),
+      );
+      return remote;
+    }
+
     final raw = prefs.getString(_operatorsListKey);
     final list = <OperatorProfile>[];
     if (raw != null && raw.isNotEmpty) {
@@ -157,7 +193,6 @@ class LocalStorageService {
       } catch (_) {}
     }
 
-    // Ensure currently active profile is also included
     final current = await getProfile();
     if (current != null && current.name.isNotEmpty) {
       final exists = list.any(
@@ -219,6 +254,8 @@ class LocalStorageService {
       _operatorsListKey,
       jsonEncode(list.map((e) => e.toJson()).toList()),
     );
+
+    await _supabase.upsertOperator(profile);
   }
 
   Future<void> updateRegisteredOperator(
@@ -226,7 +263,7 @@ class LocalStorageService {
     OperatorProfile updatedProfile,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = await getRegisteredOperators();
+    final list = await _getLocalOperatorsOnly();
     final idx = list.indexWhere(
       (p) =>
           (oldProfile.employeeId.isNotEmpty &&
@@ -245,7 +282,6 @@ class LocalStorageService {
       jsonEncode(list.map((e) => e.toJson()).toList()),
     );
 
-    // Sync active session profile if it matches the edited operator
     final current = await getProfile();
     if (current != null &&
         ((oldProfile.employeeId.isNotEmpty &&
@@ -254,11 +290,17 @@ class LocalStorageService {
             current.name.toLowerCase() == oldProfile.name.toLowerCase())) {
       await prefs.setString(_profileKey, jsonEncode(updatedProfile.toJson()));
     }
+
+    if (oldProfile.employeeId.isNotEmpty &&
+        oldProfile.employeeId != updatedProfile.employeeId) {
+      await _supabase.deleteOperator(oldProfile.employeeId);
+    }
+    await _supabase.upsertOperator(updatedProfile);
   }
 
   Future<void> deleteRegisteredOperator(OperatorProfile target) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = await getRegisteredOperators();
+    final list = await _getLocalOperatorsOnly();
     list.removeWhere(
       (p) =>
           p.name.toLowerCase() == target.name.toLowerCase() &&
@@ -269,9 +311,25 @@ class LocalStorageService {
       _operatorsListKey,
       jsonEncode(list.map((e) => e.toJson()).toList()),
     );
+
+    await _supabase.deleteOperator(target.employeeId);
   }
 
-  Future<List<DailyLog>> getLogs() async {
+  Future<List<OperatorProfile>> _getLocalOperatorsOnly() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_operatorsListKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .map((e) => OperatorProfile.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<List<DailyLog>> _getLocalLogsOnly() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_logsKey);
     if (raw == null || raw.isEmpty) return [];
@@ -287,19 +345,40 @@ class LocalStorageService {
     }
   }
 
+  Future<List<DailyLog>> getLogs() async {
+    final localLogs = await _getLocalLogsOnly();
+    final remoteLogs = await _supabase.fetchLogs();
+    if (remoteLogs == null) return localLogs;
+
+    // Push any local-only logs (created while offline) to Supabase
+    final remoteIds = remoteLogs.map((e) => e.id).toSet();
+    final merged = List<DailyLog>.from(remoteLogs);
+    for (final local in localLogs) {
+      if (!remoteIds.contains(local.id)) {
+        await _supabase.upsertLog(local);
+        merged.add(local);
+      }
+    }
+    merged.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await _saveLogs(merged);
+    return merged;
+  }
+
   Future<void> addLog(DailyLog log) async {
-    final logs = await getLogs();
+    final logs = await _getLocalLogsOnly();
     logs.insert(0, log);
     await _saveLogs(logs);
+    await _supabase.upsertLog(log);
   }
 
   Future<void> updateLog(DailyLog updatedLog) async {
-    final logs = await getLogs();
+    final logs = await _getLocalLogsOnly();
     final idx = logs.indexWhere((item) => item.id == updatedLog.id);
     if (idx >= 0) {
       logs[idx] = updatedLog;
       await _saveLogs(logs);
     }
+    await _supabase.upsertLog(updatedLog);
   }
 
   Future<String> generateNextReportCode(DateTime date) async {
@@ -345,9 +424,10 @@ class LocalStorageService {
   }
 
   Future<void> deleteLog(String id) async {
-    final logs = await getLogs();
+    final logs = await _getLocalLogsOnly();
     logs.removeWhere((item) => item.id == id);
     await _saveLogs(logs);
+    await _supabase.deleteLog(id);
   }
 
   Future<bool> hasSubmittedToday({DateTime? now}) async {
