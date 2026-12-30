@@ -5,7 +5,7 @@ class SupabaseConfig {
   SupabaseConfig._();
 
   static const String supabaseUrl =
-      'https://tsymoplehnpqjbsdavil.supabase.co/rest/v1/';
+      'https://tsymoplehnpqjbsdavil.supabase.co';
   static const String supabaseAnonKey =
       'sb_publishable_KaQWDWv423cp7vZg0SI7Dg_RfL3GqbK';
 

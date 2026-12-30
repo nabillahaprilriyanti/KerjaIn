@@ -520,7 +520,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Approve & Sign'), findsNothing);
 
-      // Admin view: Approve & Sign is shown with Ass. Manager, Foreman, SPV
+      // Admin view: Approve & Sign only asks for PIN (uses active admin profile)
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(),
@@ -540,13 +540,10 @@ void main() {
       await tester.tap(find.text('Approve & Sign'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Ass. Manager'), findsOneWidget);
-      expect(find.text('Foreman'), findsWidgets);
-      expect(find.text('SPV'), findsOneWidget);
+      expect(find.text('PIN Otorisasi *'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).at(0), 'Hendra Wijaya');
-      await tester.enterText(find.byType(TextField).at(1), 'SPV-01');
-      await tester.enterText(find.byType(TextField).at(3), '1234');
+      await tester.enterText(find.byType(TextField).first, '1234');
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
 

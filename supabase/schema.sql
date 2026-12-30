@@ -36,6 +36,12 @@ create table if not exists public.daily_logs (
 create index if not exists idx_daily_logs_created_at
   on public.daily_logs (created_at desc);
 
+-- Beri hak akses tabel ke role anon & authenticated
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.operators to anon, authenticated;
+grant select, insert, update, delete on table public.admins to anon, authenticated;
+grant select, insert, update, delete on table public.daily_logs to anon, authenticated;
+
 -- Izinkan akses REST API untuk aplikasi KerjaIn (anon key)
 alter table public.operators enable row level security;
 alter table public.admins enable row level security;
