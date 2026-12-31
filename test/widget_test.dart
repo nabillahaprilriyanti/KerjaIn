@@ -187,7 +187,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('0 dari 15 item diperiksa'), findsOneWidget);
+      expect(find.text('0/15'), findsOneWidget);
 
       // Select Jalur 3 and Shift 1 while visible at top
       await tester.tap(find.text('3').first);
@@ -200,14 +200,13 @@ void main() {
       );
       expect(stillDisabled.onPressed, isNull);
 
-      // Scroll down slightly if needed and tap first N-OK
+      // Tap first N-OK
       await tester.ensureVisible(find.text('N-OK').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('N-OK').first);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('1 dari 15 item diperiksa'), findsOneWidget);
-      expect(find.textContaining('OK: 0 • N-OK: 1'), findsOneWidget);
+      expect(find.text('1/15'), findsOneWidget);
 
       final enabledSaveButton = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'Simpan Laporan'),
@@ -470,13 +469,13 @@ void main() {
       );
 
       expect(approved.isApproved, isTrue);
-      expect(approved.approval!.reportCode, 'CHK-20261223-001');
+      expect(approved.approval!.reportCode, 'CHK-001');
 
       final qrText = QrPayloadBuilder.buildQrText(approved);
-      expect(qrText, contains('APPROVED - DAILY CHECKLIST CRANE'));
-      expect(qrText, contains('ID Laporan : CHK-20261223-001'));
-      expect(qrText, contains('Disetujui  : Hendra Wijaya (Foreman - NIP: SPV-01)'));
-      expect(qrText, contains('Status     : VALID'));
+      expect(
+        qrText,
+        'https://nabillahaprilriyanti.github.io/KerjaIn/verify.html?id=log-1',
+      );
 
       final approvedPdf = await PdfReportExporter.buildPdfBytes(approved);
       expect(approvedPdf.length, greaterThan(500));

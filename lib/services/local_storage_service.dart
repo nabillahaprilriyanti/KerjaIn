@@ -83,16 +83,27 @@ class LocalStorageService {
 
   Future<List<AdminProfile>> getRegisteredAdmins() async {
     final prefs = await SharedPreferences.getInstance();
+    final local = _decodeAdmins(prefs.getString(_adminsListKey));
     final remote = await _supabase.fetchAdmins();
-    if (remote != null) {
-      await prefs.setString(
-        _adminsListKey,
-        jsonEncode(remote.map((e) => e.toJson()).toList()),
-      );
-      return remote;
-    }
+    if (remote == null) return local;
 
-    final raw = prefs.getString(_adminsListKey);
+    final remoteIds = remote.map((e) => e.employeeId.toLowerCase()).toSet();
+    final merged = List<AdminProfile>.from(remote);
+    for (final a in local) {
+      if (a.employeeId.isNotEmpty &&
+          !remoteIds.contains(a.employeeId.toLowerCase())) {
+        await _supabase.upsertAdmin(a);
+        merged.add(a);
+      }
+    }
+    await prefs.setString(
+      _adminsListKey,
+      jsonEncode(merged.map((e) => e.toJson()).toList()),
+    );
+    return merged;
+  }
+
+  List<AdminProfile> _decodeAdmins(String? raw) {
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw) as List<dynamic>;
@@ -171,40 +182,38 @@ class LocalStorageService {
 
   Future<List<OperatorProfile>> getRegisteredOperators() async {
     final prefs = await SharedPreferences.getInstance();
-    final remote = await _supabase.fetchOperators();
-    if (remote != null) {
-      await prefs.setString(
-        _operatorsListKey,
-        jsonEncode(remote.map((e) => e.toJson()).toList()),
-      );
-      return remote;
-    }
-
-    final raw = prefs.getString(_operatorsListKey);
-    final list = <OperatorProfile>[];
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw) as List<dynamic>;
-        list.addAll(
-          decoded.map(
-            (e) => OperatorProfile.fromJson(e as Map<String, dynamic>),
-          ),
-        );
-      } catch (_) {}
-    }
-
+    final local = await _getLocalOperatorsOnly();
     final current = await getProfile();
     if (current != null && current.name.isNotEmpty) {
-      final exists = list.any(
+      final existsLocally = local.any(
         (p) =>
-            p.name.toLowerCase() == current.name.toLowerCase() &&
-            p.jalur.toLowerCase() == current.jalur.toLowerCase(),
+            (current.employeeId.isNotEmpty &&
+                p.employeeId.toLowerCase() ==
+                    current.employeeId.toLowerCase()) ||
+            p.name.toLowerCase() == current.name.toLowerCase(),
       );
-      if (!exists) {
-        list.insert(0, current);
+      if (!existsLocally) {
+        local.insert(0, current);
       }
     }
-    return list;
+
+    final remote = await _supabase.fetchOperators();
+    if (remote == null) return local;
+
+    final remoteIds = remote.map((e) => e.employeeId.toLowerCase()).toSet();
+    final merged = List<OperatorProfile>.from(remote);
+    for (final op in local) {
+      if (op.employeeId.isNotEmpty &&
+          !remoteIds.contains(op.employeeId.toLowerCase())) {
+        await _supabase.upsertOperator(op);
+        merged.add(op);
+      }
+    }
+    await prefs.setString(
+      _operatorsListKey,
+      jsonEncode(merged.map((e) => e.toJson()).toList()),
+    );
+    return merged;
   }
 
   Future<OperatorProfile?> authenticateOperator(
@@ -382,18 +391,14 @@ class LocalStorageService {
   }
 
   Future<String> generateNextReportCode(DateTime date) async {
-    final y = date.year.toString().padLeft(4, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    final prefix = 'CHK-$y$m$d-';
-
+    const prefix = 'CHK-';
     final logs = await getLogs();
     int maxSeq = 0;
     for (final log in logs) {
       final code = log.approval?.reportCode ?? '';
       if (code.startsWith(prefix)) {
-        final seqStr = code.substring(prefix.length);
-        final seq = int.tryParse(seqStr) ?? 0;
+        final tail = code.substring(prefix.length).split('-').last;
+        final seq = int.tryParse(tail) ?? 0;
         if (seq > maxSeq) maxSeq = seq;
       }
     }

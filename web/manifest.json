@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
-    "theme_color": "#38BDF8",
+    "theme_color": "#0F172A",
     "description": "KerjaIn - Daily Operasional Checklist.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

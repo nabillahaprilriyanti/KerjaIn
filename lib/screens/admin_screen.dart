@@ -218,27 +218,13 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: Row(
                   children: [
                     const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${AppConstants.appTitle} • Admin',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.white,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Panel Admin',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.white,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        '${AppConstants.appTitle} • Admin',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.white,
+                        ),
                       ),
                     ),
                     OutlinedButton.icon(
@@ -784,13 +770,9 @@ class _AdminNavIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        color: active ? AppColors.softBlue : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Icon(icon, color: AppColors.black),
+    return Icon(
+      icon,
+      color: active ? AppColors.primaryBlue : AppColors.black,
     );
   }
 }

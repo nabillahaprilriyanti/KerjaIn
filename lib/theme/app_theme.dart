@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 
-/// Strict color palette: ONLY Light Blue (#38BDF8 / #E0F2FE), White (#FFFFFF),
-/// Black (#000000) for all text/icons, and thin Light Gray (#E2E8F0) borders.
+/// Tactical Navy & Slate theme: Deep Navy (#0F172A), Steel Blue (#2563EB),
+/// Cool Slate (#F1F5F9), Crisp White (#FFFFFF), and Slate Border (#CBD5E1).
 class AppColors {
   AppColors._();
 
-  static const Color primaryBlue = Color(0xFF38BDF8);
-  static const Color softBlue = Color(0xFFE0F2FE);
+  static const Color primaryBlue = Color(0xFF0F1E3A);
+  static const Color accentBlue = Color(0xFF1A2F56);
+  static const Color softBlue = Color(0xFFF1F5F9);
+  static const Color pageBg = Color(0xFFF4F6F9);
   static const Color white = Color(0xFFFFFFFF);
-  static const Color black = Color(0xFF000000);
+  static const Color black = Color(0xFF0F172A);
+  static const Color textMuted = Color(0xFF64748B);
   static const Color borderGray = Color(0xFFE2E8F0);
+  static const Color okBg = Color(0xFFECFDF5);
+  static const Color okText = Color(0xFF047857);
+  static const Color nokBg = Color(0xFFFEF2F2);
+  static const Color nokText = Color(0xFFB91C1C);
 }
 
 class AppConstants {
@@ -58,7 +65,7 @@ ThemeData buildAppTheme() {
     useMaterial3: true,
     brightness: Brightness.light,
     fontFamily: 'Roboto',
-    scaffoldBackgroundColor: AppColors.white,
+    scaffoldBackgroundColor: AppColors.pageBg,
     canvasColor: AppColors.white,
     cardColor: AppColors.white,
     dividerColor: AppColors.borderGray,
@@ -102,15 +109,15 @@ ThemeData buildAppTheme() {
       labelStyle: const TextStyle(color: AppColors.black),
       hintStyle: TextStyle(color: AppColors.black.withValues(alpha: 0.55)),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
         borderSide: const BorderSide(color: AppColors.borderGray, width: 1),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
         borderSide: const BorderSide(color: AppColors.borderGray, width: 1),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
         borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.5),
       ),
     ),
@@ -123,7 +130,7 @@ ThemeData buildAppTheme() {
         elevation: 0,
         minimumSize: const Size(double.infinity, 48),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(2),
         ),
         textStyle: const TextStyle(
           fontSize: 15,
@@ -139,7 +146,7 @@ ThemeData buildAppTheme() {
         side: const BorderSide(color: AppColors.borderGray, width: 1),
         minimumSize: const Size(0, 44),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(2),
         ),
         textStyle: const TextStyle(
           fontSize: 14,
@@ -152,7 +159,7 @@ ThemeData buildAppTheme() {
       backgroundColor: AppColors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(2),
         side: const BorderSide(color: AppColors.borderGray),
       ),
       titleTextStyle: const TextStyle(

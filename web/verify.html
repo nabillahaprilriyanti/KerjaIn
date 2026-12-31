@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verifikasi E-Sign - DAILY CHECK LIST</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #F4F6F9;
+      color: #000000;
+      padding: 16px;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .status-banner {
+      background: #ECFDF5;
+      border: 1.5px solid #047857;
+      color: #047857;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .status-banner.invalid {
+      background: #FEF2F2;
+      border-color: #B91C1C;
+      color: #B91C1C;
+    }
+    .status-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .status-sub {
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .btn-print {
+      background: #0F1E3A;
+      color: #FFFFFF;
+      border: none;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sheet {
+      background: #FFFFFF;
+      border: 1.2px solid #000000;
+    }
+    .title-row {
+      background: #F1F5F9;
+      border-bottom: 1.2px solid #000000;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .title-row h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0F1E3A;
+    }
+    .report-code {
+      position: absolute;
+      right: 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0F1E3A;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 4fr 6fr;
+      border-bottom: 1.2px solid #000000;
+    }
+    .meta-left {
+      border-right: 1.2px solid #000000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      font-weight: 700;
+      font-size: 13px;
+      text-align: center;
+    }
+    .meta-right {
+      padding: 8px 12px;
+      font-size: 12.5px;
+    }
+    .meta-line {
+      display: flex;
+      margin-bottom: 4px;
+    }
+    .meta-line span.lbl {
+      width: 115px;
+      display: inline-block;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      border: 1px solid #000000;
+      padding: 6px 8px;
+    }
+    th {
+      background: #F1F5F9;
+      font-weight: 700;
+      text-align: center;
+    }
+    td.center { text-align: center; }
+    .catatan-box {
+      border-top: 1px solid #000000;
+      border-bottom: 1.2px solid #000000;
+      padding: 8px 12px 14px;
+      font-size: 12.5px;
+      min-height: 54px;
+    }
+    .footer-box {
+      padding: 14px 18px 18px;
+      font-size: 12.5px;
+    }
+    .sig-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 16px;
+      text-align: center;
+    }
+    .sig-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 120px;
+    }
+    .sig-line {
+      border-top: 1px solid #000000;
+      padding-top: 4px;
+      margin: 6px auto 0;
+      width: 85%;
+    }
+    .esign-box {
+      font-size: 11px;
+      background: #ECFDF5;
+      border: 1px solid #047857;
+      color: #047857;
+      padding: 6px 8px;
+      margin: 8px auto;
+      display: inline-block;
+    }
+    .loading {
+      text-align: center;
+      padding: 40px;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+    }
+    @media print {
+      body { background: #FFFFFF; padding: 0; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="app" class="loading">Memuat laporan...</div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://tsymoplehnpqjbsdavil.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_KaQWDWv423cp7vZg0SI7Dg_RfL3GqbK';
+
+    const ROUTINE_ITEMS = [
+      'Check Handle / Tuas',
+      'Check Long Travel',
+      'Check Cross Travel',
+      'Check Hoist Kabin',
+      'Check Hoist Lawan Kabin',
+      'Check Kabin',
+      'Check Alarm',
+      'Check Warning Light',
+      'Check Sirine',
+      'Check Light System',
+      'Check Hook',
+      'Check Hook Lock',
+      'Check Webbing Sling',
+      'Check Rel',
+      'Check Penumpukan Pipa'
+    ];
+
+    const DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+    const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+    function formatIdDate(iso) {
+      const d = new Date(iso);
+      const dayIdx = (d.getDay() + 6) % 7;
+      return `${DAYS[dayIdx]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    }
+
+    function formatTime(iso) {
+      const d = new Date(iso);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    async function loadReport() {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('id');
+      const app = document.getElementById('app');
+
+      if (!id) {
+        app.innerHTML = '<div class="status-banner invalid"><div class="status-title">ID Laporan tidak ditemukan</div></div>';
+        return;
+      }
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/daily_logs?id=eq.${encodeURIComponent(id)}&select=*`, {
+          headers: { 'apikey': SUPABASE_KEY }
+        });
+        const rows = await res.json();
+        if (!rows || rows.length === 0) {
+          app.innerHTML = '<div class="status-banner invalid"><div class="status-title">Laporan tidak ditemukan di server</div></div>';
+          return;
+        }
+
+        const log = rows[0];
+        const approval = log.approval;
+        const tanggal = formatIdDate(log.created_at);
+        const jamSubmit = formatTime(log.created_at);
+
+        const byNum = {};
+        (log.items || []).forEach(it => { byNum[it.number] = it; });
+
+        const rowsHtml = ROUTINE_ITEMS.map((name, idx) => {
+          const num = idx + 1;
+          const it = byNum[num];
+          const isOk = it && it.status === 'OK';
+          const isNok = it && it.status === 'N-OK';
+          return `
+            <tr>
+              <td class="center">${num}</td>
+              <td>${escapeHtml(name)}</td>
+              <td class="center">${isOk ? '&#10003;' : ''}</td>
+              <td class="center">${isNok ? '&#10003;' : ''}</td>
+              <td>${escapeHtml(it ? it.keterangan : '')}</td>
+            </tr>
+          `;
+        }).join('');
+
+        const bannerHtml = approval
+          ? `
+            <div class="status-banner">
+              <div>
+                <div class="status-title">STATUS: VALID (${escapeHtml(approval.reportCode)})</div>
+                <div class="status-sub">Ditandatangani secara elektronik oleh ${escapeHtml(approval.approverName)} (${escapeHtml(approval.approverRole)} - NIP: ${escapeHtml(approval.approverNip)})</div>
+              </div>
+              <button class="btn-print no-print" onclick="window.print()">Cetak / Simpan PDF</button>
+            </div>
+          `
+          : `
+            <div class="status-banner invalid">
+              <div>
+                <div class="status-title">STATUS: PENDING APPROVAL</div>
+                <div class="status-sub">Laporan ini belum disetujui oleh Admin</div>
+              </div>
+              <button class="btn-print no-print" onclick="window.print()">Cetak / Simpan PDF</button>
+            </div>
+          `;
+
+        const signRightHtml = approval
+          ? `
+            <div class="esign-box">
+              <strong>VALID - E-SIGNED</strong><br/>
+              ${escapeHtml(approval.approverName)} (${escapeHtml(approval.approverRole)})<br/>
+              NIP: ${escapeHtml(approval.approverNip)}<br/>
+              ${formatIdDate(approval.approvedAt)}, ${formatTime(approval.approvedAt)}
+            </div>
+          `
+          : '<div style="padding: 20px 0; font-weight: 700;">Menunggu Persetujuan</div>';
+
+        app.className = '';
+        app.innerHTML = `
+          ${bannerHtml}
+          <div class="sheet">
+            <div class="title-row">
+              <h1>DAILY CHECK LIST</h1>
+              ${approval ? `<span class="report-code">${escapeHtml(approval.reportCode)}</span>` : ''}
+            </div>
+            <div class="meta-grid">
+              <div class="meta-left">GANTRY CRANE<br/>OPEN STORAGE</div>
+              <div class="meta-right">
+                <div class="meta-line"><span class="lbl">Jalur</span>: <strong>&nbsp;${escapeHtml(log.jalur || '-')}</strong></div>
+                <div class="meta-line"><span class="lbl">Shift</span>: <strong>&nbsp;${escapeHtml(log.shift)}</strong></div>
+                <div class="meta-line"><span class="lbl">Operator/ Nama</span>: <strong>&nbsp;${escapeHtml(log.operator_name)}</strong></div>
+                <div class="meta-line"><span class="lbl">Hari &amp; Tanggal</span>: <strong>&nbsp;${tanggal}</strong></div>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:36px;">NO</th>
+                  <th>LIST ITEM</th>
+                  <th style="width:48px;">OK</th>
+                  <th style="width:52px;">N-OK</th>
+                  <th>KETERANGAN</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+            <div class="catatan-box">
+              <strong>Catatan :</strong><br/>
+              ${escapeHtml(log.notes || '-')}
+            </div>
+            <div class="footer-box">
+              <div>BPI, ${tanggal}</div>
+              <div class="sig-grid">
+                <div class="sig-col">
+                  <div>Di Check Oleh,</div>
+                  <div>
+                    <strong>${escapeHtml(log.operator_name)}</strong><br/>
+                    <span style="font-size:11px;">Submit: ${jamSubmit}</span>
+                    <div class="sig-line">Operator Gantry Crane</div>
+                  </div>
+                </div>
+                <div class="sig-col">
+                  <div>Mengetahui,</div>
+                  <div>
+                    ${signRightHtml}
+                    <div class="sig-line">Foreman OS &amp; Finish Good, Svp</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } catch (err) {
+        app.innerHTML = '<div class="status-banner invalid"><div class="status-title">Gagal memuat laporan. Periksa koneksi internet Anda.</div></div>';
+      }
+    }
+
+    loadReport();
+  </script>
+</body>
+</html>
