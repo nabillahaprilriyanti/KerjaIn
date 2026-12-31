@@ -579,7 +579,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                   minimumSize: const Size(double.infinity, 40),
                                 ),
                                 icon: const Icon(
-                                  Icons.qr_code_2,
+                                  Icons.verified_outlined,
                                   size: 18,
                                   color: AppColors.white,
                                 ),

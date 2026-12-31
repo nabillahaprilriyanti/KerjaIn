@@ -17,7 +17,6 @@ import 'package:log_kegiatan_harian_operator/utils/csv_exporter.dart';
 import 'package:log_kegiatan_harian_operator/utils/date_formatter.dart';
 import 'package:log_kegiatan_harian_operator/utils/pdf_exporter.dart';
 import 'package:log_kegiatan_harian_operator/utils/qr_payload_builder.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -533,7 +532,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Pending Approval'), findsOneWidget);
-      expect(find.byType(QrImageView), findsNothing);
+      expect(find.text('APPROVED'), findsNothing);
 
       await tester.ensureVisible(find.text('Approve & Sign'));
       await tester.tap(find.text('Approve & Sign'));
@@ -547,7 +546,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Approved'), findsOneWidget);
-      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.text('APPROVED'), findsOneWidget);
       expect(find.text('Export PDF'), findsOneWidget);
       expect(find.text('Share PDF'), findsOneWidget);
     });

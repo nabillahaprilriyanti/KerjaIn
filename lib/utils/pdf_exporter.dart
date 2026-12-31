@@ -369,24 +369,52 @@ class PdfReportExporter {
                                   pw.Column(
                                     children: [
                                       if (log.isApproved) ...[
-                                        pw.BarcodeWidget(
-                                          barcode: pw.Barcode.qrCode(),
-                                          data:
-                                              QrPayloadBuilder.buildQrText(log),
-                                          width: 56,
-                                          height: 56,
-                                          color: _black,
-                                          backgroundColor: _white,
-                                        ),
-                                        pw.SizedBox(height: 4),
-                                        pw.Text(
-                                          'Ditandatangani secara elektronik oleh:\n${log.approval!.approverName} (${log.approval!.approverRole}) | NIP: ${log.approval!.approverNip}\n${QrPayloadBuilder.formatApproveTimestamp(log.approval!.approvedAt)}',
-                                          textAlign: pw.TextAlign.center,
-                                          style: pw.TextStyle(
-                                            fontSize: 7,
-                                            color: _black,
+                                        pw.Container(
+                                          padding: const pw.EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: pw.BoxDecoration(
+                                            border: pw.Border.all(
+                                              color: _black,
+                                              width: 1.2,
+                                            ),
+                                          ),
+                                          child: pw.Column(
+                                            children: [
+                                              pw.Text(
+                                                'APPROVED',
+                                                style: pw.TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight:
+                                                      pw.FontWeight.bold,
+                                                  letterSpacing: 1.2,
+                                                  color: _black,
+                                                ),
+                                              ),
+                                              pw.SizedBox(height: 2),
+                                              pw.Text(
+                                                '${log.approval!.approverName} (${log.approval!.approverRole})',
+                                                textAlign: pw.TextAlign.center,
+                                                style: pw.TextStyle(
+                                                  fontSize: 7.5,
+                                                  fontWeight:
+                                                      pw.FontWeight.bold,
+                                                  color: _black,
+                                                ),
+                                              ),
+                                              pw.Text(
+                                                'NIP: ${log.approval!.approverNip} | ${QrPayloadBuilder.formatApproveTimestamp(log.approval!.approvedAt)}',
+                                                textAlign: pw.TextAlign.center,
+                                                style: pw.TextStyle(
+                                                  fontSize: 6.8,
+                                                  color: _black,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
+                                        pw.SizedBox(height: 4),
                                       ] else ...[
                                         pw.Padding(
                                           padding:

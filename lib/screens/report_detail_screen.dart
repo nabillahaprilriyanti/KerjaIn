@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import '../models/app_models.dart';
 import '../services/local_storage_service.dart';
 import '../theme/app_theme.dart';
@@ -346,7 +345,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
 
                   const SizedBox(height: 16),
 
-                  // E-Sign QR Code Preview (if Approved) or Approve & Sign Button (if Pending)
+                  // Official Approval Stamp (if Approved) or Approve & Sign Button (if Pending)
                   if (_log.isApproved) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -356,39 +355,39 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           color: AppColors.primaryBlue,
                           width: 1.5,
                         ),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                       child: Column(
                         children: [
-                          const Text(
-                            'E-SIGN QR CODE (OFFLINE)',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.black,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          QrImageView(
-                            data: QrPayloadBuilder.buildQrText(_log),
-                            version: QrVersions.auto,
-                            size: 160,
-                            backgroundColor: AppColors.white,
-                            eyeStyle: const QrEyeStyle(
-                              eyeShape: QrEyeShape.square,
-                              color: AppColors.black,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: AppColors.primaryBlue,
+                                width: 1.5,
+                              ),
+                              borderRadius: BorderRadius.circular(2),
                             ),
-                            dataModuleStyle: const QrDataModuleStyle(
-                              dataModuleShape: QrDataModuleShape.square,
-                              color: AppColors.black,
+                            child: const Text(
+                              'APPROVED',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.5,
+                                color: AppColors.primaryBlue,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'Ditandatangani secara elektronik oleh:\n${_log.approval!.approverName} (${_log.approval!.approverRole}) | NIP: ${_log.approval!.approverNip}\n${QrPayloadBuilder.formatApproveTimestamp(_log.approval!.approvedAt)}',
+                            'Disetujui oleh: ${_log.approval!.approverName} (${_log.approval!.approverRole})\nNIP: ${_log.approval!.approverNip}\nWaktu: ${QrPayloadBuilder.formatApproveTimestamp(_log.approval!.approvedAt)}',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 12,
+                              height: 1.4,
                               color: AppColors.black,
                             ),
                           ),
@@ -398,7 +397,10 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   ] else if (widget.canApprove) ...[
                     ElevatedButton.icon(
                       onPressed: _handleApprove,
-                      icon: const Icon(Icons.qr_code_2, color: AppColors.white),
+                      icon: const Icon(
+                        Icons.verified_outlined,
+                        color: AppColors.white,
+                      ),
                       label: const Text('Approve & Sign'),
                     ),
                   ],
